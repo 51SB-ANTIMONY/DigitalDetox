@@ -8,8 +8,10 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -119,5 +121,65 @@ class HomeNavigationTest : LauncherTestBase() {
         rule.onNode(inBox and hasText(settings.label)).performClick()
         foreground(settings.target.app.packageName)
         home()
+    }
+
+    private val clockNode get() = rule.onNodeWithTag("clock")
+
+    private fun clockText() = clockNode.fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+
+    @Test
+    fun v2_1_toggleInBothTimeFormats() {
+        previousFormat = shell("settings get system time_12_24")
+        for (format in listOf("12", "24")) {
+            shell("settings put system time_12_24 $format")
+            awaitSystem("시간 형식 $format", { shell("settings get system time_12_24") }) { it == format }
+            val pattern = if (format == "24") "H:mm" else "h:mm"
+            val minutes = DateTimeFormatter.ofPattern(pattern)
+            val seconds = DateTimeFormatter.ofPattern("$pattern:ss")
+            awaitCompose { clockText() == LocalTime.now().format(minutes) }
+            clockNode.performClick()
+            awaitCompose(1_000) { clockText() == LocalTime.now().format(seconds) }
+            clockNode.performClick()
+            awaitCompose(1_000) { clockText() == LocalTime.now().format(minutes) }
+        }
+    }
+
+    @Test
+    fun v2_2_secondsTrackFiveRealSeconds() {
+        previousFormat = shell("settings get system time_12_24")
+        shell("settings put system time_12_24 24")
+        val minutes = DateTimeFormatter.ofPattern("H:mm")
+        awaitCompose { clockText() == LocalTime.now().format(minutes) }
+        clockNode.performClick()
+        val format = DateTimeFormatter.ofPattern("H:mm:ss")
+        awaitCompose { clockText() == LocalTime.now().format(format) }
+        val start = System.currentTimeMillis()
+        repeat(10) { step ->
+            rule.waitUntil(2_000) { System.currentTimeMillis() >= start + (step + 1) * 500L }
+            val displayed = clockText()
+            val now = LocalTime.now()
+            assertTrue(displayed == now.format(format) || displayed == now.minusSeconds(1).format(format))
+        }
+        clockNode.performClick()
+    }
+
+    @Test
+    fun v2_3_secondsSurviveEditorAllAppsAndHome() {
+        clockNode.performClick()
+        fun checkSeconds() = awaitCompose { clockText().count { it == ':' } == 2 }
+        checkSeconds()
+        box.performTouchInput { longClick() }
+        awaitCompose { rule.onNodeWithText("폴더 목록").isDisplayed() }
+        back()
+        folder(0)
+        checkSeconds()
+        allApps()
+        back()
+        folder(0)
+        checkSeconds()
+        allApps()
+        home()
+        checkSeconds()
+        clockNode.performClick()
     }
 }

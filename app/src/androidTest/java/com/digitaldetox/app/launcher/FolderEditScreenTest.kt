@@ -1,20 +1,27 @@
 package com.digitaldetox.app.launcher
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -28,108 +35,83 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+@Composable
+internal fun EditTestArea(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.3f)) {
+        DetoxTheme { Box(Modifier.requiredSize(384.dp, 750.dp)) { content() } }
+    }
+}
+
+internal fun SemanticsNodeInteraction.checkTarget() {
+    val bounds = assertIsDisplayed().getUnclippedBoundsInRoot()
+    assertTrue(bounds.right - bounds.left >= 47.5.dp)
+    assertTrue(bounds.bottom - bounds.top >= 47.5.dp)
+}
+
 @RunWith(AndroidJUnit4::class)
 class FolderEditScreenTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private val entries = List(6) { AppEntry(LaunchTarget(AppId("test.$it", 0L), "Main"), "앱 $it") }
+    private val entries = List(10) {
+        AppEntry(LaunchTarget(AppId("test.$it", 0L), "Main"), if (it == 9) "긴 이름".repeat(30) else "앱$it")
+    }
     private var installed by mutableStateOf<List<AppEntry>?>(entries)
     private var folder by mutableStateOf(Folder("first", entries.map { it.target }))
-    private var count by mutableStateOf(10)
-    private var index by mutableStateOf(0)
-    private var confirming by mutableStateOf(false)
-    private var deletes = 0
     private var removed: LaunchTarget? = null
 
-    private fun show(scale: Float = 1f) {
+    private fun show() {
         rule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
-                DetoxTheme {
-                    FolderEditScreen(
-                        folder = folder,
-                        index = index,
-                        folderCount = count,
-                        apps = installed,
-                        confirming = confirming,
-                        onConfirmChange = { confirming = it },
-                        onMoveApp = { _, _ -> },
-                        onRemoveApp = { removed = it },
-                        onPick = {},
-                        onAddFolder = {},
-                        onMoveFolder = {},
-                        onDelete = { deletes++ },
-                        onDone = {},
-                    )
-                }
+            EditTestArea {
+                FolderEditScreen(folder, 5, installed, { _, _ -> }, { removed = it }, {}, {})
             }
         }
     }
 
     @Test
-    fun u5_4_limitsAndMoveButtonsFollowCurrentPositions() {
+    fun v4_1_buttonsFollowLastRowAndNamesStayOnOneLine() {
+        folder = folder.copy(items = folder.items.takeLast(1))
         show()
-        rule.onNodeWithText("앱 담기").assertIsNotEnabled()
-        rule.onNodeWithText("폴더 추가").assertIsNotEnabled()
-        rule.onNodeWithText("폴더 위로").assertIsNotEnabled()
-        rule.onNodeWithText("폴더 아래로").assertIsEnabled()
-        val up = rule.onAllNodesWithText("위로")
-        val down = rule.onAllNodesWithText("아래로")
-        up[0].assertIsNotEnabled()
-        down[0].assertIsEnabled()
-        up[5].assertIsEnabled()
-        down[5].assertIsNotEnabled()
-        rule.runOnIdle {
-            count = 9
-            index = 8
-            folder = folder.copy(items = folder.items.dropLast(1))
-        }
-        rule.onNodeWithText("앱 담기").assertIsEnabled()
-        rule.onNodeWithText("폴더 추가").assertIsEnabled()
-        rule.onNodeWithText("폴더 위로").assertIsEnabled()
-        rule.onNodeWithText("폴더 아래로").assertIsNotEnabled()
+        rule.onNodeWithText("폴더5").assertIsDisplayed()
+        val results = mutableListOf<TextLayoutResult>()
+        val name = rule.onNodeWithText(entries.last().label)
+        name.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        assertEquals(1, results.single().lineCount)
+        assertTrue(results.single().isLineEllipsized(0))
+        val add = rule.onNodeWithText("앱 추가").assertIsEnabled().getUnclippedBoundsInRoot()
+        val done = rule.onNodeWithText("완료").getUnclippedBoundsInRoot()
+        assertEquals(add.top, done.top)
+        assertTrue(add.right < done.left)
+        val gap = add.top - name.getUnclippedBoundsInRoot().bottom
+        assertTrue(gap > 0.dp && gap < 48.dp)
     }
 
     @Test
-    fun u5_3_onlyStoredItemsRequireDeleteConfirmation() {
-        installed = emptyList()
+    fun v4_5_6_tenRowsScrollBetweenFixedTitleAndButtons() {
         show()
-        val delete = rule.onNodeWithText("폴더 삭제")
-        delete.performScrollTo().performClick()
-        rule.onNodeWithText("취소").assertIsDisplayed().performClick()
-        rule.runOnIdle { assertEquals(0, deletes) }
-        delete.performClick()
-        rule.onNodeWithText("삭제").assertIsDisplayed().performClick()
-        rule.runOnIdle {
-            assertEquals(1, deletes)
-            folder = Folder("empty")
+        rule.onNodeWithText("앱 추가").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("앱0 위로").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("${entries.last().label} 아래로").assertIsNotEnabled()
+        entries.forEach { entry ->
+            rule.onNodeWithText(entry.label).performScrollTo().assertIsDisplayed()
+            for (action in listOf("위로", "아래로", "빼기")) {
+                rule.onNodeWithContentDescription("${entry.label} $action").performScrollTo().checkTarget()
+            }
+            rule.onNodeWithText("폴더5").assertIsDisplayed()
+            rule.onNodeWithText("앱 추가").checkTarget()
+            rule.onNodeWithText("완료").checkTarget()
         }
-        delete.performScrollTo().performClick()
-        rule.onNodeWithText("삭제").assertDoesNotExist()
-        rule.runOnIdle { assertEquals(2, deletes) }
     }
 
     @Test
-    fun u5_8_missingAppCanBeRemovedButIsNotMarkedDuringLoading() {
+    fun v4_7_missingAppCanBeRemovedButIsNotMarkedDuringLoading() {
         installed = null
         folder = folder.copy(items = folder.items.take(1))
         show()
         rule.onNodeWithText("설치 안 됨", substring = true).assertDoesNotExist()
         rule.runOnIdle { installed = emptyList() }
         rule.onNodeWithText("설치 안 됨\ntest.0").assertIsDisplayed()
-        rule.onNodeWithText("빼기").performClick()
+        rule.onNodeWithContentDescription("설치 안 됨\ntest.0 빼기").performClick()
         rule.runOnIdle { assertEquals(entries.first().target, removed) }
-    }
-
-    @Test
-    fun u5_4_allControlsReachableAtLargeFontScale() {
-        show(1.3f)
-        entries.forEach { rule.onNodeWithText(it.label).performScrollTo().assertIsDisplayed() }
-        val buttons = rule.onAllNodes(hasClickAction())
-        assertEquals(24, buttons.fetchSemanticsNodes().size)
-        repeat(24) {
-            val bounds = buttons[it].performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
-            assertTrue(bounds.bottom - bounds.top >= 47.5.dp)
-        }
     }
 }

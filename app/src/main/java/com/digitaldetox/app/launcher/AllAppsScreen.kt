@@ -36,6 +36,28 @@ import com.digitaldetox.app.core.LaunchTarget
 import com.digitaldetox.app.core.MAX_APPS_PER_FOLDER
 import com.digitaldetox.app.core.searchApps
 
+class AppPicker(
+    val title: String,
+    val closeLabel: String,
+    val disabled: Set<LaunchTarget>,
+    val onPick: (LaunchTarget) -> Unit,
+    val onClose: () -> Unit,
+)
+
+@Composable
+internal fun folderPicker(
+    folder: Folder,
+    number: Int,
+    onPick: (LaunchTarget) -> Unit,
+    onClose: () -> Unit,
+) = AppPicker(
+    title = stringResource(R.string.picker_title, number, folder.items.size, MAX_APPS_PER_FOLDER),
+    closeLabel = stringResource(R.string.done),
+    disabled = folder.items.toSet(),
+    onPick = onPick,
+    onClose = onClose,
+)
+
 @Composable
 fun AllAppsScreen(
     apps: List<AppEntry>?,
@@ -45,27 +67,20 @@ fun AllAppsScreen(
     folders: List<Folder>,
     onAdd: (String, LaunchTarget) -> Unit,
     onInfo: (LaunchTarget) -> Unit,
-    picking: Folder? = null,
-    onDone: () -> Unit = {},
+    picker: AppPicker? = null,
 ) {
     val focus = LocalFocusManager.current
     var menuKey by rememberSaveable { mutableStateOf<String?>(null) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-        if (picking != null) {
+        if (picker != null) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    stringResource(
-                        R.string.picker_title, folders.indexOf(picking) + 1,
-                        picking.items.size, MAX_APPS_PER_FOLDER,
-                    ),
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.done))
+                Text(picker.title, modifier = Modifier.weight(1f))
+                TextButton(onClick = picker.onClose, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(picker.closeLabel)
                 }
             }
         }
@@ -88,8 +103,8 @@ fun AllAppsScreen(
         key(query) {
             LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 items(results, key = { it.target.itemKey() }) { entry ->
-                    val enabled = picking == null || entry.target !in picking.items
-                    val openMenu: (() -> Unit)? = if (picking == null) {
+                    val enabled = picker == null || entry.target !in picker.disabled
+                    val openMenu: (() -> Unit)? = if (picker == null) {
                         {
                             focus.clearFocus(force = true)
                             choosing = false
@@ -103,8 +118,7 @@ fun AllAppsScreen(
                                 enabled = enabled,
                                 onLongClick = openMenu,
                             ) {
-                                if (picking == null) onLaunch(entry.target)
-                                else onAdd(picking.id, entry.target)
+                                (picker?.onPick ?: onLaunch)(entry.target)
                             }
                             .heightIn(min = 48.dp)
                             .padding(horizontal = 24.dp),
@@ -122,7 +136,7 @@ fun AllAppsScreen(
             }
         }
     }
-    if (menuKey != null && picking == null) {
+    if (menuKey != null && picker == null) {
         val entry = apps?.find { it.target.itemKey() == menuKey } ?: return
         LauncherDialog(onDismiss = {
             if (choosing) choosing = false else menuKey = null

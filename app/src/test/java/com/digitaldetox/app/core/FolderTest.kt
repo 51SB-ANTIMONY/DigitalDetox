@@ -14,13 +14,49 @@ class FolderTest {
     private val layout = HomeLayout(listOf(first, second, third))
 
     @Test
-    fun u3_1_acceptsSixAppsAndRefusesSeventh() {
-        val targets = List(7) { LaunchTarget(AppId("app.$it", 0L), "Main") }
-        val full = targets.take(6).fold(HomeLayout(listOf(third))) { current, target ->
+    fun v4_numbersFollowIdsUntilListCloses() {
+        val initial = reconcile(emptyList(), layout.folders)
+        val moved = layout.moveFolder(second.id, 0).folders
+        val held = reconcile(initial, moved)
+        assertEquals(listOf(2, 1, 3), moved.map { held.folderNumber(it.id) })
+        assertEquals(listOf(1, 2, 3), moved.map { reconcile(emptyList(), moved).folderNumber(it.id) })
+    }
+
+    @Test
+    fun v4_onlyTrailingNumbersAreReused() {
+        val initial = reconcile(emptyList(), layout.folders)
+        val gap = reconcile(initial, listOf(first, third))
+        assertEquals(initial, gap)
+        val added = reconcile(gap, listOf(third, first, Folder("new")))
+        assertEquals(4, added.folderNumber("new"))
+        assertEquals(listOf("first", "next"), reconcile(added, listOf(first, Folder("next"))))
+        assertEquals(listOf("replacement"), reconcile(added, listOf(Folder("replacement"))))
+    }
+
+    @Test
+    fun v1_1_acceptsTenAppsAndRefusesEleventh() {
+        val targets = List(11) { LaunchTarget(AppId("app.$it", 0L), "Main") }
+        val full = targets.take(10).fold(HomeLayout(listOf(third))) { current, target ->
             current.addApp("third", target)
         }
         assertSame(full, full.addApp("third", targets.last()))
-        assertEquals(HomeLayout(listOf(Folder("third", targets.take(6)))), full)
+        assertEquals(HomeLayout(listOf(Folder("third", targets.take(10)))), full)
+    }
+
+    @Test
+    fun v1_4_setsReplacesAndClearsOnlyValidUniqueSlots() {
+        val filled = layout.setShortcut(3, a).setShortcut(0, b)
+        assertEquals(listOf(b, null, null, a), filled.shortcuts)
+        assertSame(filled, filled.setShortcut(-1, c))
+        assertSame(filled, filled.setShortcut(4, null))
+        assertSame(filled, filled.setShortcut(1, a.copy()))
+        val replaced = filled.setShortcut(3, c)
+        assertEquals(listOf(b, null, null, c), replaced.shortcuts)
+        assertEquals(listOf(b, null, null, null), replaced.setShortcut(3, null).shortcuts)
+        val short = layout.copy(shortcuts = listOf(a))
+        assertEquals(listOf(a, null, null, null), short.setShortcut(0, a).shortcuts)
+        val long = filled.copy(shortcuts = filled.shortcuts + c)
+        assertEquals(replaced, long.setShortcut(3, c))
     }
 
     @Test

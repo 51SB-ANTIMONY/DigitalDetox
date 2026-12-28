@@ -1,24 +1,34 @@
 package com.digitaldetox.app.launcher
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -34,6 +44,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.digitaldetox.app.core.AppEntry
 import com.digitaldetox.app.core.AppId
 import com.digitaldetox.app.core.Folder
+import com.digitaldetox.app.core.HomeLayout
 import com.digitaldetox.app.core.LaunchTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,7 +58,7 @@ class HomeScreenTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private val apps = listOf("전화", "메모", "ChatGPT", "지도", "은행", "긴 이름".repeat(60))
+    private val apps = listOf("전화", "메모", "ChatGPT", "지도", "은행", "시계", "달력", "사진", "음악", "긴 이름".repeat(60))
         .mapIndexed { i, label -> AppEntry(LaunchTarget(AppId("app.$i", 0L), "Main"), label) }
     private val missing = LaunchTarget(AppId("uninstalled", 0L), "Gone")
     private var installed by mutableStateOf<List<AppEntry>?>(apps)
@@ -56,12 +67,28 @@ class HomeScreenTest {
     private val box get() = rule.onNodeWithTag("folderBox")
     private val inBox = hasAnyAncestor(hasTestTag("folderBox"))
 
-    private fun show(scale: Float = 1f) {
+    private var shortcuts = emptyList<LaunchTarget?>()
+    private val picks = mutableListOf<Int>()
+
+    private fun show(scale: Float = 1f, seconds: Boolean = false) {
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
                 DetoxTheme {
                     val pager = rememberPagerState { folders?.size ?: 0 }
-                    HomeScreen(folders, installed, pager, {}) { launches.add(it) }
+                    Box(Modifier.requiredSize(384.dp, 750.dp).testTag("home")) {
+                        HomeScreen(
+                            layout = folders?.let { HomeLayout(it, shortcuts) },
+                            apps = installed,
+                            folderPager = pager,
+                            showSeconds = seconds,
+                            visible = true,
+                            onToggleSeconds = {},
+                            onEdit = {},
+                            onLaunch = { launches.add(it) },
+                            onPickShortcut = { picks.add(it) },
+                            onShortcutMenu = { error("메뉴 열림") },
+                        )
+                    }
                 }
             }
         }
@@ -92,7 +119,7 @@ class HomeScreenTest {
         }
         assertNames()
         rule.runOnIdle { installed = apps }
-        assertNames("길게 눌러 앱 담기")
+        assertNames("길게 눌러 편집")
         rule.runOnIdle { folders = listOf(Folder("private", listOf(missing))) }
         assertNames()
         rule.runOnIdle {
@@ -103,7 +130,7 @@ class HomeScreenTest {
         }
         assertNames("ChatGPT", "전화")
         rule.onNodeWithText("private").assertDoesNotExist()
-        rule.onNodeWithText("폴더 1").assertDoesNotExist()
+        rule.onNodeWithText("폴더1").assertDoesNotExist()
         val image = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Image)
         rule.onAllNodes(image, useUnmergedTree = true).assertCountEquals(0)
         rule.onNodeWithText("전화").performClick()
@@ -141,17 +168,44 @@ class HomeScreenTest {
     }
 
     @Test
-    fun u4_9_sixRowsAtNormalScale() = checkRows(1f)
+    fun v1_6_v3_6_tenRowsAndFourShortcutsAtNormalScale() = checkRows(1f)
 
     @Test
-    fun u4_9_sixRowsAtLargeScale() = checkRows(1.3f)
+    fun v1_6_v3_6_tenRowsAndFourShortcutsAtLargeScale() = checkRows(1.3f)
 
     private fun checkRows(scale: Float) {
         folders = listOf(Folder("full", apps.map { it.target }), Folder("empty"))
-        show(scale)
+        shortcuts = listOf(apps.last().target) + apps.take(3).map { it.target }
+        show(scale, seconds = true)
         val bounds = box.getUnclippedBoundsInRoot()
         val rows = rule.onAllNodes(inBox and hasClickAction())
-        rows.assertCountEquals(6)
+        rows.assertCountEquals(10)
+        val home = rule.onNodeWithTag("home").getUnclippedBoundsInRoot()
+        val clock = rule.onNodeWithTag("clock").getUnclippedBoundsInRoot()
+        assertTrue(clock.top >= home.top && clock.bottom + 23.5.dp <= bounds.top)
+        var right = home.left
+        val first = rule.onNodeWithTag("shortcut0").getUnclippedBoundsInRoot()
+        assertTrue(bounds.bottom + 23.5.dp <= first.top)
+        assertEquals(16f, (home.bottom - first.bottom).value, 0.5f)
+        repeat(4) { slot ->
+            val cell = rule.onNodeWithTag("shortcut$slot").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertEquals(first.top, cell.top)
+            assertEquals(first.bottom, cell.bottom)
+            assertTrue(cell.top >= home.top && cell.bottom <= home.bottom)
+            assertTrue(cell.left >= right && cell.right <= home.right)
+            assertTrue(cell.right - cell.left >= 48.dp && cell.bottom - cell.top >= 48.dp)
+            assertEquals(82f, (cell.right - cell.left).value, 1f)
+            right = cell.right
+            val results = mutableListOf<TextLayoutResult>()
+            val label = apps.first { it.target == shortcuts[slot] }.label
+            val name = hasAnyAncestor(hasTestTag("shortcut$slot")) and hasText(label)
+            rule.onNode(name, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            assertEquals(1, results.single().lineCount)
+            if (scale == 1f || slot == 0) {
+                assertEquals(slot == 0, results.single().isLineEllipsized(0))
+            }
+        }
         var bottom = bounds.top
         apps.forEachIndexed { index, entry ->
             val row = rows[index].assertIsDisplayed().getUnclippedBoundsInRoot()
@@ -160,7 +214,7 @@ class HomeScreenTest {
             assertTrue(row.bottom - row.top >= 47.5.dp)
             bottom = row.bottom
 
-            val node = rule.onNodeWithText(entry.label, useUnmergedTree = true)
+            val node = rule.onNode(inBox and hasText(entry.label), useUnmergedTree = true)
             val text = node.assertIsDisplayed().getUnclippedBoundsInRoot()
             assertTrue(text.top >= row.top && text.bottom <= row.bottom)
             val results = mutableListOf<TextLayoutResult>()
@@ -173,7 +227,74 @@ class HomeScreenTest {
             if (index != apps.lastIndex) assertFalse(layout.didOverflowHeight)
         }
         box.performTouchInput { swipeUp() }
-        assertNames("길게 눌러 앱 담기")
+        assertNames("길게 눌러 편집")
         assertEquals(bounds, box.getUnclippedBoundsInRoot())
+    }
+
+    @Test
+    fun v1_7_sixRowsEvenOnShorterPages() {
+        folders = listOf(Folder("short", listOf(missing)), Folder("six", apps.take(6).map { it.target }))
+        show()
+        val bounds = box.getUnclippedBoundsInRoot()
+        assertEquals(320f, (bounds.bottom - bounds.top).value, 0.5f)
+        box.performTouchInput { swipeUp() }
+        rule.onAllNodesWithTag("folderDot")[1].assertIsSelected()
+        assertEquals(bounds, box.getUnclippedBoundsInRoot())
+    }
+
+    @Test
+    fun v2_4_fullClockFitsOneLineAtLargeScale() {
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.3f)) {
+                DetoxTheme {
+                    Box(Modifier.requiredSize(384.dp, 750.dp)) { ClockText("12:34:56") {} }
+                }
+            }
+        }
+        val results = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithTag("clock").assertTextEquals("12:34:56")
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        val layout = results.single()
+        assertEquals(1, layout.lineCount)
+        assertFalse(layout.hasVisualOverflow)
+        assertEquals("tnum", layout.layoutInput.style.fontFeatureSettings)
+    }
+
+    @Test
+    fun v3_1_fourAccessibleEmptyButtonsWithoutIcons() {
+        folders = listOf(Folder("empty"))
+        show()
+        repeat(4) {
+            rule.onNodeWithTag("shortcut$it").assertIsEnabled().assertTextEquals("-")
+                .assertContentDescriptionEquals("바로가기 ${it + 1} 비어 있음")
+        }
+        val image = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Image)
+        rule.onAllNodes(image, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun v3_5_loadingMissingAndReinstalledShortcut() {
+        shortcuts = listOf(apps.first().target)
+        show()
+        val cell = rule.onNodeWithTag("shortcut0")
+        fun loading() {
+            repeat(4) { rule.onNodeWithTag("shortcut$it").assertIsNotEnabled() }
+            rule.onNodeWithText("-").assertDoesNotExist()
+        }
+        loading()
+        rule.runOnIdle {
+            installed = null
+            folders = listOf(Folder("empty"))
+        }
+        loading()
+        rule.runOnIdle { installed = emptyList() }
+        cell.assertTextEquals("-").performClick()
+        cell.performTouchInput { longClick() }
+        rule.runOnIdle {
+            assertEquals(listOf(0, 0), picks)
+            assertTrue(launches.isEmpty())
+            installed = apps
+        }
+        cell.assertTextEquals("전화")
     }
 }

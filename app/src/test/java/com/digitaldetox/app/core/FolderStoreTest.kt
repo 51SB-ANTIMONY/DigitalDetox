@@ -34,6 +34,53 @@ class FolderStoreTest {
     }
 
     @Test
+    fun v1_2_releasedLayoutKeepsFoldersAndAppOrderAcrossSave() = runTest {
+        file.writeText(
+            """
+            {"folders":[
+              {"id":"z","items":[
+                {"app":{"packageName":"app.z","userSerial":4294967297},"activity":"Main"},
+                {"app":{"packageName":"app.a","userSerial":0},"activity":"Other"}
+              ]},
+              {"id":"empty"},
+              {"id":"a","items":[{"app":{"packageName":"app.a","userSerial":0},"activity":"Other"}]}
+            ]}
+            """.trimIndent(),
+        )
+        val other = LaunchTarget(AppId("app.a", 0L), "Other")
+        val folders = listOf(Folder("z", listOf(target, other)), Folder("empty"), Folder("a", listOf(other)))
+        withStore { store ->
+            assertEquals(HomeLayout(folders), store.layout.first())
+            store.update { it.setShortcut(1, target) }
+        }
+        withStore { store ->
+            assertEquals(HomeLayout(folders, listOf(null, target, null, null)), store.layout.first())
+        }
+    }
+
+    @Test
+    fun v1_3_folderChangesPreserveShortcutPosition() = runTest {
+        val slots = listOf(null, null, target, null)
+        withStore { store ->
+            store.update { HomeLayout(listOf(Folder("a")), slots) }
+        }
+        withStore { store ->
+            assertEquals(slots, store.layout.first().shortcuts)
+            store.update { it.addFolder("b").moveFolder("b", 0).removeFolder("a", "new") }
+        }
+        withStore { store -> assertEquals(HomeLayout(listOf(Folder("b")), slots), store.layout.first()) }
+    }
+
+    @Test
+    fun v1_5_shortAndLongShortcutListsDoNotResetFolders() = runTest {
+        for (size in listOf(1, 5)) {
+            val layout = HomeLayout(listOf(Folder("saved", listOf(target))), List(size) { target })
+            file.writeText(Json.encodeToString(layout))
+            withStore { store -> assertEquals(layout, store.layout.first()) }
+        }
+    }
+
+    @Test
     fun u3_4_preservesFolderOrderAppOrderAndUserSerialAfterReopening() = runTest {
         val other = LaunchTarget(AppId("app.a", 0L), "Other")
         val expected = HomeLayout(listOf(Folder("z", listOf(target, other)), Folder("a", listOf(other))))

@@ -30,25 +30,32 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.digitaldetox.app.R
 import com.digitaldetox.app.core.AppEntry
 import com.digitaldetox.app.core.Folder
 import com.digitaldetox.app.core.LaunchTarget
-import com.digitaldetox.app.core.MAX_APPS_PER_FOLDER
 
 @Composable
 fun FolderBox(
     folders: List<Folder>?,
     apps: List<AppEntry>?,
     pager: PagerState,
+    maxHeight: Dp,
     onEdit: (String) -> Unit,
     onLaunch: (LaunchTarget) -> Unit,
 ) {
     val installed = remember(apps) { apps?.associateBy { it.target } }
-    val style = MaterialTheme.typography.bodyLarge
-    val rowHeight = with(LocalDensity.current) {
-        (style.lineHeight.toDp() + 18.dp).coerceAtLeast(48.dp)
+    val rows = (folders?.maxOfOrNull { it.items.size } ?: 0).coerceAtLeast(6)
+    val body = MaterialTheme.typography.bodyLarge
+    val density = LocalDensity.current
+    val line = with(density) { body.lineHeight.toDp() }
+    val desired = (line + 18.dp).coerceAtLeast(48.dp)
+    val rowHeight = desired.coerceAtMost((maxHeight - 32.dp).coerceAtLeast(0.dp) / rows)
+    val style = if (rowHeight >= line) body else with(density) {
+        val height = rowHeight.coerceAtLeast(1.dp)
+        body.copy(fontSize = (body.fontSize.toDp() * (height / line)).toSp(), lineHeight = height.toSp())
     }
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 32.dp),
@@ -57,7 +64,7 @@ fun FolderBox(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(rowHeight * MAX_APPS_PER_FOLDER + 32.dp)
+                .height(rowHeight * rows + 32.dp)
                 .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(24.dp))
                 .testTag("folderBox"),
         ) {
@@ -66,11 +73,10 @@ fun FolderBox(
                     val folder = folders.getOrNull(page) ?: return@VerticalPager
                     val edit = { onEdit(folder.id) }
                     // 이름 위의 누름은 아래 combinedClickable이 먼저 처리한다.
-                    val emptySpace = if (installed == null) Modifier else {
-                        Modifier.pointerInput(folder.id) { detectTapGestures(onLongPress = { edit() }) }
-                    }
                     Column(
-                        modifier = Modifier.fillMaxSize().then(emptySpace),
+                        modifier = Modifier.fillMaxSize().pointerInput(folder.id) {
+                            detectTapGestures(onLongPress = { edit() })
+                        },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {

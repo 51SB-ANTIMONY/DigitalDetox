@@ -64,7 +64,9 @@ class AllAppsScreenTest {
                     onQueryChange = { query.value = it },
                     onLaunch = onLaunch,
                     folders = folders,
-                    picking = picking,
+                    picker = picking?.let { folder ->
+                        folderPicker(folder, folders.indexOf(folder) + 1, { onAdd(folder.id, it) }, {})
+                    },
                     onAdd = onAdd,
                     onInfo = {},
                 )
@@ -182,7 +184,7 @@ class AllAppsScreenTest {
     fun u5_5_longPressOffersInfoAndOnlyEligibleFoldersWithoutLaunching() {
         val entry = app("지도", 1)
         val folders = listOf(
-            Folder("full", List(6) { app("앱", it + 2).target }),
+            Folder("full", List(10) { app("앱", it + 2).target }),
             Folder("duplicate", listOf(entry.target)),
             Folder("free"),
         )
@@ -192,10 +194,10 @@ class AllAppsScreenTest {
         composeRule.onNodeWithText("지도").performTouchInput { longClick() }
         composeRule.onNodeWithText("앱 정보").assertIsDisplayed()
         composeRule.onNodeWithText("폴더에 담기").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("폴더 1 (6/6) · 가득 참").assertIsNotEnabled()
-        composeRule.onNodeWithText("폴더 2 (1/6) · 이미 담김").assertIsNotEnabled()
-        composeRule.onNodeWithText("폴더 3 (0/6)").assertIsEnabled().performClick()
-        composeRule.onNodeWithText("폴더 3 (0/6)").assertDoesNotExist()
+        composeRule.onNodeWithText("폴더1 (10/10) · 가득 참").assertIsNotEnabled()
+        composeRule.onNodeWithText("폴더2 (1/10) · 이미 담김").assertIsNotEnabled()
+        composeRule.onNodeWithText("폴더3 (0/10)").assertIsEnabled().performClick()
+        composeRule.onNodeWithText("폴더3 (0/10)").assertDoesNotExist()
         composeRule.runOnIdle {
             assertTrue(launches.isEmpty())
             assertEquals(listOf("free" to entry.target), added)
@@ -208,7 +210,7 @@ class AllAppsScreenTest {
         val folder = Folder("first", listOf(apps.first().target))
         val added = mutableListOf<LaunchTarget>()
         show(apps, listOf(folder), folder, { _, target -> added.add(target) }) { error("실행됨") }
-        composeRule.onNodeWithText("폴더 1에 담기 (1/6)").assertIsDisplayed()
+        composeRule.onNodeWithText("폴더1에 담기 (1/10)").assertIsDisplayed()
         composeRule.onNodeWithText("전화").assertIsNotEnabled().performTouchInput { longClick() }
         composeRule.onNodeWithText("메모").assertIsEnabled().performClick()
         composeRule.runOnIdle { assertEquals(listOf(apps.last().target), added) }
