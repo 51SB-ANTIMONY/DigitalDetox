@@ -4,6 +4,12 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val versionPrefix = "0.1" // 단계가 바뀔 때 직접 올린다.
+val releaseCode = providers.gradleProperty("releaseVersionCode").orNull?.let { value ->
+    value.toIntOrNull()?.takeIf { it > 0 }
+        ?: error("releaseVersionCode는 양의 정수여야 합니다.")
+}
+
 android {
     namespace = "com.digitaldetox.app"
     compileSdk = 36
@@ -13,9 +19,15 @@ android {
         applicationId = "com.digitaldetox.app"
         minSdk = 34
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = releaseCode ?: 1
+        versionName = "$versionPrefix.${releaseCode ?: "0-dev"}"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+        }
     }
 
     compileOptions {
