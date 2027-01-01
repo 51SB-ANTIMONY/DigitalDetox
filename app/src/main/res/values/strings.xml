@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">DigitalDetox</string>
     <string name="search">검색</string>
+    <string name="empty_widgets">길게 눌러 위젯 추가</string>
     <string name="empty_folder">길게 눌러 편집</string>
     <string name="folder_title">폴더%1$d</string>
     <string name="move_up">위로</string>
@@ -27,4 +28,8 @@
     <string name="empty_shortcut">바로가기 %1$d 비어 있음</string>
     <string name="change_shortcut">바꾸기</string>
     <string name="clear_shortcut">비우기</string>
+    <string name="widget_dimensions">%1$s · %2$d×%3$d</string>
+    <string name="widget_no_room">이 자리에는 들어가지 않습니다.</string>
+    <string name="widget_failed">위젯을 추가하지 못했습니다.</string>
+    <string name="widget_unavailable">사용할 수 없는 위젯</string>
 </resources>

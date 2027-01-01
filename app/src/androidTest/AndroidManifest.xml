@@ -1,0 +1,50 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="가가 위젯 테스트">
+        <activity android:name="com.digitaldetox.app.test.ConfigureActivity" android:exported="false" />
+        <receiver
+            android:name="com.digitaldetox.app.test.TestWidget$Both"
+            android:exported="true"
+            android:label="테스트 가로세로">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_both" />
+        </receiver>
+        <receiver
+            android:name="com.digitaldetox.app.test.TestWidget$Horizontal"
+            android:exported="true"
+            android:label="테스트 가로">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_horizontal" />
+        </receiver>
+        <receiver
+            android:name="com.digitaldetox.app.test.TestWidget$Configured"
+            android:exported="true"
+            android:label="테스트 설정">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_configured" />
+        </receiver>
+        <receiver
+            android:name="com.digitaldetox.app.test.TestWidget$Missing"
+            android:exported="true"
+            android:label="테스트 설정 누락">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_missing" />
+        </receiver>
+        <receiver
+            android:name="com.digitaldetox.app.test.TestWidget$Scrolling"
+            android:exported="true"
+            android:label="테스트 목록">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_scrolling" />
+        </receiver>
+    </application>
+</manifest>
